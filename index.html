@@ -61,7 +61,10 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .leg button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
 .leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
 .lbl{background:var(--glass);color:#fff;border:0;border-radius:6px;box-shadow:none;font:600 12px/1.2 "Barlow",sans-serif;text-align:center;padding:3px 6px}
-.lbl::before{display:none}
+.lbl::before,.dotlbl::before{display:none}
+.dotlbl{background:none;border:0;box-shadow:none;padding:0;pointer-events:auto}
+.pdot{display:block;width:12px;height:12px;border-radius:50%;background:var(--acc);border:2px solid #fff;box-shadow:0 1px 4px #000a}
+.pdot.on{background:var(--acc2);width:16px;height:16px}
 /* Map toolbar: one floating glass bar of icon buttons. */
 .layers{position:absolute;z-index:500;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:5px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #ffffff14;border-radius:16px;box-shadow:0 6px 24px #0007}
 .layers button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;min-height:52px;padding:4px 8px;background:none;border:0;border-radius:12px;color:#d7e3db;font-size:12px;font-weight:600}
@@ -301,12 +304,14 @@ const wpToggle=on=>{on&&meas&&msToggle();wpMode=on;$('wpB').classList.toggle('on
 const area=p=>acres(p.layer.toGeoJSON().geometry);
 
 const style=p=>{const c=ST[p.props.status]?.[1]||ST.unk[1];return{color:p===sel?'#c8f560':c,weight:p===sel?4:2,fillColor:c,fillOpacity:.28}};
-const paint=p=>{p.layer.setStyle(style(p));p.layer.setTooltipContent(`${esc(p.props.owner||'Unassigned')}<br>${fmt(area(p))} ac`)};
+// Each tracked parcel shows a small green dot at its center (owner and acres on hover); the form shows the rest.
+const paint=p=>{p.layer.setStyle(style(p));p.layer.setTooltipContent(`<i class="pdot${p===sel?' on':''}" title="${esc(p.props.owner||'Unassigned')} · ${fmt(area(p))} ac"></i>`)};
 
 function add(layer,props){
   const p={id:props.id||crypto.randomUUID(),props:{owner:'',name:'',status:'unk',phone:'',notes:'',...props},layer};
   delete p.props.id;
-  layer.bindTooltip('',{permanent:true,direction:'center',className:'lbl'});
+  layer.bindTooltip('',{permanent:true,direction:'center',className:'dotlbl'});
+  layer.on('tooltipopen',e=>{const el=e.tooltip.getElement();if(el)el.onclick=ev=>{L.DomEvent.stop(ev);pick(p)}});
   layer.on('click',e=>{L.DomEvent.stop(e);pick(p)});
   layer.on('pm:edit pm:dragend',()=>{paint(p);save();render()});
   parcels.push(p);paint(p);return p;
