@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Land tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Land">
+<meta name="theme-color" content="#f26a1b">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1411);--ink:light-dark(#14161a,#e8ece9);--mut:light-dark(#5b625e,#9aa39d);--line:light-dark(#dde2df,#26302a);--acc:#f26a1b;--field:light-dark(#f4f6f5,#18201b)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-columns:minmax(0,1fr) 360px;background:var(--bg);color:var(--ink);font:15px/1.45 "Schibsted Grotesk",system-ui,sans-serif}
+#map{height:100%}
+aside{display:flex;flex-direction:column;border-left:1px solid var(--line);overflow:hidden}
+header{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+h1{margin:0 0 8px;font-size:22px;font-weight:800;line-height:1.05}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats b{display:block;font-size:22px;font-weight:800}.stats span{color:var(--mut);font-size:13px}
+.body{flex:1;overflow:auto;padding:12px 16px}
+h2{font-size:13px;color:var(--mut);font-weight:600;margin:16px 0 6px}
+input,select,textarea,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--field)}
+textarea{min-height:70px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--field);cursor:pointer;font-weight:600}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+#form{display:none;padding:12px;border:2px solid var(--acc);border-radius:8px;margin-bottom:8px}
+#form .ac{font-size:26px;font-weight:800}
+.item{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:hover,.item.on{background:var(--field)}
+.dot{width:12px;height:12px;border-radius:3px}
+.item small{display:block;color:var(--mut)}
+.bar{height:6px;border-radius:3px;background:var(--acc);margin-top:3px}
+.own{padding:6px 0}
+.own div:first-child{display:flex;justify-content:space-between;gap:8px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;color:var(--mut);margin-top:8px}
+.chg{background:#fdecc8;color:#5a3d00;border-radius:6px;padding:8px 10px;margin-top:10px;font-size:14px}
+.chg button{min-height:36px;margin-top:6px;width:100%}
+.flag{color:#d06a00;font-weight:600}
+.leg button{min-height:32px;padding:0 10px;font-size:13px;font-weight:600;border-radius:16px}
+.leg button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.lbl{background:rgba(0,0,0,.55);color:#fff;border:0;box-shadow:none;font:600 12px/1.2 "Schibsted Grotesk",sans-serif;text-align:center;padding:2px 5px}
+.lbl::before{display:none}
+.layers{position:absolute;z-index:500;bottom:16px;left:12px;display:flex;gap:4px}
+.layers button{min-height:36px;background:#fff;color:#14161a;border:0;box-shadow:0 1px 4px #0005}
+#map .leaflet-roads-pane{filter:brightness(1.35) saturate(1.8) contrast(1.2)}
+#map .leaflet-shade-pane{mix-blend-mode:multiply}
+.wp{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #0008;color:#fff;font:800 14px/24px "Schibsted Grotesk",sans-serif;text-align:center}
+.leaflet-popup-content form label{margin-top:6px}
+.msmsg{position:absolute;z-index:500;top:12px;left:50%;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:6px;background:#14161a;color:#fff;font-weight:600;max-width:calc(100% - 120px);text-align:center}
+.layers button.on{background:var(--acc);color:#fff}
+.hint{color:var(--mut);font-size:13px}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:55vh minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div style="position:relative;height:100%"><div id="map"></div>
+  <p id="msMsg" class="msmsg" hidden></p>
+  <div class="layers"><button data-b="sat" class="on">Satellite</button><button data-b="topo">Topo</button><button id="wpB">Drop waypoint</button><button id="msB">Measure</button><button id="loc">My location</button></div>
+</div>
+<aside>
+  <header>
+    <h1>Land tracker</h1>
+    <div class="stats"><div><b id="sP">0</b><span>parcels</span></div><div><b id="sO">0</b><span>owners</span></div><div><b id="sA">0</b><span>total acres</span></div></div>
+    <div class="leg" id="leg"></div>
+  </header>
+  <div class="body">
+    <form id="form">
+      <div class="ac" id="fAc"></div>
+      <label for="fOwner">Owner</label><input id="fOwner" autocomplete="off" list="owners">
+      <datalist id="owners"></datalist>
+      <label for="fName">Parcel name</label><input id="fName" placeholder="e.g. North 80">
+      <div class="row">
+        <div><label for="fStatus">Access</label><select id="fStatus"></select></div>
+        <div><label for="fPhone">Phone</label><input id="fPhone" type="tel"></div>
+      </div>
+      <div id="fChg" class="chg" hidden><span></span><button type="button" id="fAccept">Use new owner</button></div>
+      <div id="fSale" hidden>
+        <label for="fUrl">Listing link</label><input id="fUrl" type="url" placeholder="Paste the Zillow, LandWatch… link">
+        <div class="row">
+          <div><label for="fPrice">Asking price ($)</label><input id="fPrice" inputmode="numeric"></div>
+          <div><label for="fListed">Date listed</label><input id="fListed" type="date"></div>
+        </div>
+        <p class="hint" id="fPpa"></p>
+      </div>
+      <label for="fNotes">Notes</label><textarea id="fNotes"></textarea>
+      <div class="row" style="margin-top:12px"><button type="submit" class="go">Save</button><button type="button" id="fDel">Delete</button><button type="button" id="fX">Close</button></div>
+    </form>
+    <p class="hint" id="hint">Draw a parcel with the polygon or rectangle tool on the map's left edge. Click a parcel to edit it.</p>
+    <input id="q" placeholder="Search your parcels, or an address + Enter">
+    <h2>By owner</h2><div id="byOwner"></div>
+    <h2>Parcels</h2><div id="list"></div>
+    <h2>Land owners</h2>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="lines" checked style="width:auto"> Show property lines</label>
+    <p class="hint" id="rgMsg"></p>
+    <p class="hint">Texas parcels and owners from county appraisal district records, published free by the Texas Geographic Information Office.</p>
+    <h2>Waypoints</h2><div id="wpList"></div>
+    <h2>Shared map</h2>
+    <div id="cloud"><p class="hint" id="cMsg">Not set up: everything stays on this device.</p>
+      <form id="cIn" hidden><label for="cEmail">Your email</label><div class="row"><input id="cEmail" type="email" autocomplete="email" required><button class="go" style="flex:none">Send code</button></div></form>
+      <form id="cCode" hidden><label for="cTok">Code from the email</label><div class="row"><input id="cTok" inputmode="numeric" autocomplete="one-time-code" required><button class="go" style="flex:none">Sign in</button></div></form>
+      <button id="cOut" hidden>Sign out</button></div>
+    <h2>Owner changes</h2>
+    <button id="chk" style="width:100%">Check tracked parcels for owner changes</button>
+    <p class="hint" id="chkMsg">Compares each tracked parcel with the latest Texas appraisal records, which update about once a year.</p>
+    <h2>Data</h2>
+    <div class="row"><button id="exp">Export GeoJSON</button><button id="impB">Import</button></div>
+    <input type="file" id="imp" accept=".geojson,.json" hidden>
+    <p class="hint">Import works with county parcel GeoJSON: owner is read from fields like OWNER or OwnerName.</p>
+  </div>
+</aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="https://unpkg.com/@geoman-io/leaflet-geoman-free@2.17.0/dist/leaflet-geoman.min.js"></script>
+<script>
+{
+const KEY='landtracker.v1';
+// Shared map: paste your Supabase project's URL and anon (public) key here. Leave blank to keep data on this device only.
+const CLOUD={url:'',key:''};
+const ST={perm:['Permission granted','#22a35a'],pend:['Pending / ask','#e6b10f'],no:['No access','#d93636'],mine:['Owned / leased','#2f7de1'],sale:['For sale','#b04fd8'],unk:['Unknown','#9aa39d']};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:n<10?2:1});
+
+// Geodesic area in acres of a GeoJSON Polygon/MultiPolygon (same spherical formula as Leaflet.draw).
+const ring=r=>{let a=0;for(let i=0;i<r.length-1;i++){const[x1,y1]=r[i],[x2,y2]=r[i+1],d=Math.PI/180;a+=(x2-x1)*d*(2+Math.sin(y1*d)+Math.sin(y2*d))}return Math.abs(a*6378137**2/2)};
+const poly=p=>ring(p[0])-p.slice(1).reduce((s,h)=>s+ring(h),0);
+const acres=g=>(g.type==='MultiPolygon'?g.coordinates.reduce((s,p)=>s+poly(p),0):poly(g.coordinates))/4046.8564224;
+window.acres=acres;
+
+const map=(()=>{let v;try{v=JSON.parse(localStorage.getItem(KEY+'.view2'))}catch{}return L.map('map').setView(v?.c||[30.740236,-97.571062],v?.z||16)})();
+// Panes, bottom to top: base map, hillshade (topo only), roads, town limits, parcel lines, labels.
+[['shade',250],['roads',300],['towns',350],['parcels',400],['labels',450]].forEach(([n,z])=>{map.createPane(n).style.zIndex=z;map.getPane(n).style.pointerEvents='none'});
+const esri=(s,o={})=>L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`,{maxZoom:19,...o});
+const tiles={
+  sat:esri('World_Imagery',{attribution:'Imagery © Esri'}),
+  rd:esri('Reference/World_Transportation',{pane:'roads'}),
+  lbl:esri('Reference/World_Boundaries_and_Places',{pane:'labels'}),
+  topo:L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap contributors © CARTO'}),
+  shade:esri('Elevation/World_Hillshade',{pane:'shade',maxNativeZoom:16,maxZoom:20,opacity:.45})
+};
+// City and town limits (US Census TIGERweb incorporated places), drawn as outlines.
+const ArcExport=L.TileLayer.extend({getTileUrl(c){
+  const b=this._tileCoordsToBounds(c),P=L.CRS.EPSG3857,sw=P.project(b.getSouthWest()),ne=P.project(b.getNorthEast());
+  return this._url+'/export?f=image&format=png32&transparent=true&size=256,256&bboxSR=3857&imageSR=3857&bbox='+[sw.x,sw.y,ne.x,ne.y].join(',')
+    +'&dynamicLayers='+encodeURIComponent(JSON.stringify(this.options.dyn))}});
+new ArcExport('https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer',{dyn:[{id:4,source:{type:'mapLayer',mapLayerId:4},drawingInfo:{renderer:{type:'simple',symbol:{type:'esriSFS',style:'esriSFSSolid',color:[255,122,217,30],outline:{type:'esriSLS',style:'esriSLSSolid',color:[255,122,217,255],width:2}}}}}],pane:'towns',minZoom:8,maxZoom:21,attribution:'City limits © US Census'}).addTo(map);
+// Bold state borders (US Census outlines via us-atlas).
+fetch('https://cdn.jsdelivr.net/npm/us-atlas@3.0.1/states-10m.json').then(r=>r.json()).then(us=>
+  L.geoJSON(topojson.mesh(us,us.objects.states,(a,b)=>a!==b),{pane:'labels',interactive:false,style:{color:'#ffd23f',weight:2.5,opacity:.9}}).addTo(map)).catch(()=>{});
+const base=b=>{Object.values(tiles).forEach(t=>map.removeLayer(t));(b==='topo'?[tiles.topo,tiles.shade]:[tiles.sat,tiles.rd,tiles.lbl]).forEach(t=>t.addTo(map));document.querySelectorAll('[data-b]').forEach(x=>x.classList.toggle('on',x.dataset.b===b))};
+base('sat');
+document.querySelectorAll('[data-b]').forEach(x=>x.onclick=()=>base(x.dataset.b));
+map.on('moveend',()=>{try{localStorage.setItem(KEY+'.view2',JSON.stringify({c:map.getCenter(),z:map.getZoom()}))}catch{}});
+$('loc').onclick=()=>map.locate({setView:true,maxZoom:16});
+map.on('locationfound',e=>L.circleMarker(e.latlng,{radius:7,color:'#fff',fillColor:'#2f7de1',fillOpacity:1}).addTo(map));
+map.on('locationerror',e=>$('hint').textContent='Location unavailable: '+e.message);
+
+map.pm.addControls({position:'topleft',drawMarker:false,drawCircleMarker:false,drawPolyline:false,drawCircle:false,drawText:false,cutPolygon:false,rotateMode:false});
+
+let parcels=[];       // {id, props, layer}
+let sel=null;
+let cloudSync=null;
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(fc()))}catch{$('hint').textContent='Could not save in this browser. Export to keep your data.'}};
+const save=()=>{saveLocal();cloudSync?.()};;
+const fc=()=>({type:'FeatureCollection',features:[...parcels.map(p=>({type:'Feature',properties:{id:p.id,...p.props},geometry:p.layer.toGeoJSON().geometry})),
+  ...wps.map(w=>({type:'Feature',properties:{waypoint:true,id:w.id,type:w.type,name:w.name,notes:w.notes},geometry:w.m.toGeoJSON().geometry}))]});
+// --- Waypoints: blinds, stands, feeders, cameras… saved with the parcels as GeoJSON points ---
+const WT={blind:['Blind','#a0522d','B'],stand:['Tree stand','#2f7de1','T'],feeder:['Feeder','#e6b10f','F'],cam:['Trail camera','#22a35a','C'],park:['Parking','#5b625e','P'],other:['Other','#f26a1b','•']};
+let wps=[],wpMode=false;
+const wIcon=t=>{const[,c,g]=WT[t]||WT.other;return L.divIcon({className:'',html:`<div class="wp" style="background:${c}">${g}</div>`,iconSize:[28,28],iconAnchor:[14,14],popupAnchor:[0,-14]})};
+function addWp(ll,props={}){
+  const w={id:props.id||crypto.randomUUID(),type:WT[props.type]?props.type:'blind',name:props.name||'',notes:props.notes||''};
+  w.m=L.marker(ll,{icon:wIcon(w.type),draggable:true}).addTo(map);
+  w.m.on('dragend',()=>{save();renderWp()});
+  w.open=()=>L.popup({minWidth:220,offset:[0,-14]}).setLatLng(w.m.getLatLng()).setContent(wpForm(w)).openOn(map);
+  w.m.on('click',()=>meas?addPt(w.m.getLatLng(),w):w.open());
+  wps.push(w);return w;
+}
+function wpForm(w){
+  const el=document.createElement('form'),ll=w.m.getLatLng();
+  el.innerHTML=`<label>Type</label><select name="type">${Object.entries(WT).map(([k,[n]])=>`<option value="${k}"${k===w.type?' selected':''}>${n}</option>`).join('')}</select>
+    <label>Name</label><input name="name" value="${esc(w.name)}" placeholder="e.g. Creek bottom blind">
+    <label>Notes</label><textarea name="notes">${esc(w.notes)}</textarea>
+    <p class="hint">${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)} · drag the pin to move it</p>
+    <div class="row"><button class="go">Save</button><button type="button" data-del>Delete</button></div>`;
+  el.onsubmit=e=>{e.preventDefault();const d=new FormData(el);w.type=d.get('type');w.name=d.get('name').trim();w.notes=d.get('notes').trim();
+    w.m.setIcon(wIcon(w.type));map.closePopup();save();renderWp()};
+  el.querySelector('[data-del]').onclick=e=>{if(e.target.textContent!=='Confirm delete'){e.target.textContent='Confirm delete';return}
+    map.removeLayer(w.m);map.closePopup();wps=wps.filter(x=>x!==w);save();renderWp()};
+  return el;
+}
+function renderWp(){
+  $('wpList').innerHTML=wps.map(w=>{const[n,c,g]=WT[w.type];return`<div class="item" data-wp="${w.id}"><span class="dot" style="background:${c}"></span><div>${esc(w.name||n)}<small>${n}${w.notes?' · '+esc(w.notes.slice(0,40)):''}</small></div><span></span></div>`}).join('')||'<p class="hint">None yet. Tap "Drop waypoint" on the map, then tap where it goes.</p>'}
+const wpToggle=on=>{on&&meas&&msToggle();wpMode=on;$('wpB').classList.toggle('on',on);map.getContainer().style.cursor=on?'crosshair':''};
+
+const area=p=>acres(p.layer.toGeoJSON().geometry);
+
+const style=p=>{const c=ST[p.props.status]?.[1]||ST.unk[1];return{color:p===sel?'#f26a1b':c,weight:p===sel?4:2,fillColor:c,fillOpacity:.28}};
+const paint=p=>{p.layer.setStyle(style(p));p.layer.setTooltipContent(`${esc(p.props.owner||'Unassigned')}<br>${fmt(area(p))} ac`)};
+
+function add(layer,props){
+  const p={id:props.id||crypto.randomUUID(),props:{owner:'',name:'',status:'unk',phone:'',notes:'',...props},layer};
+  delete p.props.id;
+  layer.bindTooltip('',{permanent:true,direction:'center',className:'lbl'});
+  layer.on('click',e=>{L.DomEvent.stop(e);pick(p)});
+  layer.on('pm:edit pm:dragend',()=>{paint(p);save();render()});
+  parcels.push(p);paint(p);return p;
+}
+function fromFeature(f){
+  const pr=f.properties||{};
+  if(f.geometry?.type==='Point'){const[x,y]=f.geometry.coordinates;addWp([y,x],{...pr,type:pr.waypoint?pr.type:'other',name:pr.name??pr.NAME??''});return}
+  const owner=pr.owner??pr.OWNER??pr.Owner??pr.OWNER_NAME??pr.OwnerName??pr.OWNERNAME??pr.owner_name??'';
+  L.geoJSON(f).getLayers().forEach(l=>{if(l instanceof L.Polygon){l.addTo(map);add(l,{...(pr.id||pr.status?pr:{}),owner:String(owner),name:pr.name??pr.PARCEL_ID??pr.PIN??pr.APN??''})}});
+}
+try{(JSON.parse(localStorage.getItem(KEY))?.features||[]).forEach(fromFeature)}catch{}
+
+map.on('pm:create',e=>{const p=add(e.layer,{});save();pick(p);$('fOwner').focus()});
+map.on('pm:remove',e=>{parcels=parcels.filter(p=>p.layer!==e.layer);if(sel?.layer===e.layer)close();save();render()});
+// --- Texas parcels (free, statewide): TxGIO StratMap Land Parcels, from county appraisal districts ---
+const TXP='https://feature.geographic.texas.gov/arcgis/rest/services/Parcels/stratmap_land_parcels_48_most_recent/MapServer';
+const PZ=14; // zoom where owner parcels appear
+const parcelLines=new ArcExport(TXP,{pane:'parcels',minZoom:PZ,maxZoom:21,attribution:'Parcels © TxGIO / county appraisal districts',
+  dyn:[{id:0,source:{type:'mapLayer',mapLayerId:0},drawingInfo:{renderer:{type:'simple',symbol:{type:'esriSFS',style:'esriSFSSolid',color:[0,0,0,0],outline:{type:'esriSLS',style:'esriSLSSolid',color:[255,230,90,255],width:1.5}}}}}]}).addTo(map);
+$('lines').onchange=()=>$('lines').checked?parcelLines.addTo(map):map.removeLayer(parcelLines);
+const lineStatus=()=>$('rgMsg').textContent=map.getZoom()<PZ?`Zoom in ${PZ-map.getZoom()} more level${PZ-map.getZoom()>1?'s':''} to see land owners.`:'Click a parcel to see its owner and acres.';
+map.on('zoomend',lineStatus);lineStatus();
+parcelLines.on('tileerror',()=>$('rgMsg').textContent='Texas parcel map is not answering right now. Try again shortly.');
+
+// ArcGIS rings (outer rings clockwise, holes counter-clockwise) to a GeoJSON MultiPolygon.
+const toGeo=rings=>{const out=[];for(const r of rings){let s=0;for(let i=0;i<r.length-1;i++)s+=(r[i+1][0]-r[i][0])*(r[i+1][1]+r[i][1]);s>0||!out.length?out.push([r]):out.at(-1).push(r)}return{type:'MultiPolygon',coordinates:out}};
+window.toGeo=toGeo;
+const hit=L.geoJSON(null,{style:{color:'#f26a1b',weight:4,fillOpacity:.15}}).addTo(map);
+const val=v=>v==null||v==='Null'||v===''?'':String(v);
+async function lookup(ll,geom=true){
+  const d=.001,q=new URLSearchParams({f:'json',geometry:`${ll.lng},${ll.lat}`,geometryType:'esriGeometryPoint',sr:'4326',layers:'all:0',tolerance:'0',
+    mapExtent:[ll.lng-d,ll.lat-d,ll.lng+d,ll.lat+d].join(','),imageDisplay:'400,400,96',returnGeometry:String(geom)});
+  const r=await fetch(TXP+'/identify?'+q);if(!r.ok)throw new Error('the parcel service answered '+r.status);
+  return (await r.json()).results?.[0];
+}
+async function identify(ll){
+  const pop=L.popup().setLatLng(ll).setContent('Looking up parcel…').openOn(map);
+  try{
+    const x=await lookup(ll);hit.clearLayers();
+    if(!x){pop.setContent('No parcel found here. Parcels are available in Texas only.');return}
+    const a=x.attributes,g=toGeo(x.geometry.rings),f={type:'Feature',properties:{},geometry:g};hit.addData(f);
+    const mapped=acres(g),legal=+val(a.LEGAL_AREA)||0,ac=legal||mapped,mv=+val(a.MKT_VALUE);
+    const el=document.createElement('div');
+    el.innerHTML=`<b style="font-size:15px">${esc(val(a.OWNER_NAME)||'Owner not listed')}</b><br>
+      <b style="font-size:20px">${fmt(ac)} acres</b>${legal&&Math.abs(legal-mapped)>.5?` <small>(mapped: ${fmt(mapped)})</small>`:''}<br>
+      ${esc(val(a.SITUS_ADDR))}<br>
+      ${val(a.MAIL_ADDR)?`<small>Mail: ${esc(val(a.MAIL_ADDR))}</small><br>`:''}
+      ${val(a.LEGAL_DESC)?`<small>${esc(val(a.LEGAL_DESC))}</small><br>`:''}
+      <small>${mv?'Market value $'+mv.toLocaleString()+' · ':''}Property ID ${esc(val(a.PROP_ID))}<br>${esc(val(a.COUNTY))} County · tax year ${esc(val(a.TAX_YEAR))}</small><br>`;
+    const t=document.createElement('button');t.className='go';t.textContent='Track this parcel';t.style.marginTop='8px';
+    t.onclick=()=>{const l=L.geoJSON(f).getLayers()[0].addTo(map);
+      const p=add(l,{recOwner:val(a.OWNER_NAME),propId:val(a.PROP_ID),owner:val(a.OWNER_NAME),name:val(a.SITUS_ADDR)||val(a.LEGAL_DESC),notes:[val(a.MAIL_ADDR)&&'Mail: '+val(a.MAIL_ADDR),val(a.PROP_ID)&&'Property ID '+val(a.PROP_ID),legal&&'Appraisal acres: '+legal].filter(Boolean).join('\n')});
+      hit.clearLayers();map.closePopup();save();pick(p)};
+    const cty=val(a.COUNTY).toLowerCase().replace(/\s+/g,'-');
+    if(cty)el.insertAdjacentHTML('beforeend',`<small><a href="https://www.landwatch.com/texas-land-for-sale/${encodeURIComponent(cty)}-county" target="_blank" rel="noopener">Land for sale in ${esc(val(a.COUNTY))} County</a></small><br>`);
+    el.append(t);pop.setContent(el);
+  }catch(e){pop.setContent('Lookup failed: '+esc(e instanceof TypeError?'could not reach the Texas parcel service (offline?)':e.message))}
+}
+map.on('popupclose',()=>hit.clearLayers());
+map.on('click',e=>{if(meas){addPt(e.latlng);return}if(wpMode){wpToggle(false);addWp(e.latlng).open();save();renderWp();return}if(sel){close();return}if(map.pm.globalDrawModeEnabled())return;if(map.getZoom()<PZ){lineStatus();return}identify(e.latlng)});
+
+$('fStatus').innerHTML=Object.entries(ST).map(([k,[n]])=>`<option value="${k}">${n}</option>`).join('');
+// Status filter: tap a status to hide or show those parcels.
+const hide=new Set();
+$('leg').innerHTML=Object.entries(ST).map(([k,[n,c]])=>`<button type="button" data-s="${k}" aria-pressed="true"><i style="background:${c}"></i>${n}</button>`).join('')+'<button type="button" data-s="only-sale">Only for sale</button>';
+$('leg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.s;
+  if(k==='only-sale'){hide.clear();Object.keys(ST).forEach(s=>s!=='sale'&&hide.add(s))}else hide.has(k)?hide.delete(k):hide.add(k);
+  $('leg').querySelectorAll('[data-s]').forEach(x=>x.dataset.s!=='only-sale'&&x.setAttribute('aria-pressed',!hide.has(x.dataset.s)));render()};
+const F=['owner','name','status','phone','notes','url','price','listed'],fid=k=>'f'+k[0].toUpperCase()+k.slice(1);
+
+function pick(p,zoom){
+  const old=sel;sel=p;old&&paint(old);paint(p);p.layer.bringToFront();
+  F.forEach(k=>$(fid(k)).value=p.props[k]||'');
+  $('fAc').textContent=fmt(area(p))+' acres';showSale();
+  $('fChg').hidden=!p.props.changed;$('fChg').querySelector('span').textContent=p.props.changed||'';
+  $('form').style.display='block';$('hint').style.display='none';
+  if(zoom)map.fitBounds(p.layer.getBounds(),{maxZoom:17,padding:[40,40]});
+  render();
+}
+function close(){const o=sel;sel=null;o&&paint(o);$('form').style.display='none';$('hint').style.display='';render()}
+$('form').onsubmit=e=>{e.preventDefault();F.forEach(k=>sel.props[k]=$(fid(k)).value.trim());sel.props.price=price()?String(price()):'';paint(sel);save();close()};
+$('fX').onclick=close;
+// Listing details: shown when status is For sale.
+const price=()=>+$('fPrice').value.replace(/[$,\s]/g,'')||0;
+function showSale(){const on=$('fStatus').value==='sale';$('fSale').hidden=!on;if(!on||!sel)return;
+  const pr=price(),a=area(sel),u=$('fUrl').value.trim();
+  $('fPpa').innerHTML=(pr?`$${pr.toLocaleString()} total · <b>$${Math.round(pr/a).toLocaleString()} per acre</b>`:'')+(/^https?:\/\//.test(u)?`${pr?' · ':''}<a href="${esc(u)}" target="_blank" rel="noopener">Open listing</a>`:'')}
+['fStatus','fPrice','fUrl'].forEach(id=>$(id).addEventListener('input',showSale));
+$('fAccept').onclick=()=>{const m=sel.props.newOwner;if(m){sel.props.owner=m;$('fOwner').value=m}sel.props.recOwner=m||sel.props.recOwner;delete sel.props.changed;delete sel.props.newOwner;$('fChg').hidden=true;paint(sel);save();render()};
+
+// Owner-change check: look each tracked parcel up again in the Texas records.
+// ponytail: looks up the point Leaflet calls the polygon's center; an odd-shaped parcel whose center falls outside it is skipped.
+$('chk').onclick=async()=>{
+  const b=$('chk');b.disabled=true;let n=0,chg=0,miss=0;
+  for(const p of parcels){
+    b.textContent=`Checking ${++n} of ${parcels.length}…`;
+    try{const x=await lookup(p.layer.getCenter(),false);const now=val(x?.attributes.OWNER_NAME);
+      if(!now){miss++;continue}
+      if(!p.props.recOwner){p.props.recOwner=now;continue}   // first check: remember what the records say
+      if(now.toLowerCase()!==p.props.recOwner.toLowerCase()){chg++;p.props.newOwner=now;
+        p.props.changed=`Records now list ${now} as owner (was ${p.props.recOwner}, tax year ${val(x.attributes.TAX_YEAR)}).`}
+    }catch{miss++}
+  }
+  save();render();b.disabled=false;b.textContent='Check tracked parcels for owner changes';
+  $('chkMsg').textContent=`Checked ${parcels.length} parcel${parcels.length===1?'':'s'}: ${chg} owner change${chg===1?'':'s'}${miss?`, ${miss} could not be checked`:''}.`+(chg?' Changed parcels are flagged in the list.':'');
+};
+
+$('fDel').onclick=()=>{if($('fDel').textContent!=='Confirm delete'){$('fDel').textContent='Confirm delete';return}
+  $('fDel').textContent='Delete';map.removeLayer(sel.layer);parcels=parcels.filter(p=>p!==sel);sel=null;save();close()};
+
+function render(){
+  const q=$('q').value.trim().toLowerCase();
+  parcels.forEach(p=>{const h=hide.has(ST[p.props.status]?p.props.status:'unk');h?map.removeLayer(p.layer):p.layer.addTo(map)});
+  const rows=parcels.filter(p=>!hide.has(ST[p.props.status]?p.props.status:'unk')).map(p=>({p,a:area(p)}));
+  const total=rows.reduce((s,r)=>s+r.a,0);
+  const own={};rows.forEach(r=>{const k=r.p.props.owner||'Unassigned';(own[k]??={a:0,n:0}).a+=r.a;own[k].n++});
+  $('sP').textContent=rows.length;$('sO').textContent=Object.keys(own).filter(k=>k!=='Unassigned').length;$('sA').textContent=fmt(total);
+  $('owners').innerHTML=Object.keys(own).map(k=>`<option value="${esc(k)}">`).join('');
+  const os=Object.entries(own).sort((a,b)=>b[1].a-a[1].a),max=os[0]?.[1].a||1;
+  $('byOwner').innerHTML=os.filter(([k])=>!q||k.toLowerCase().includes(q)).map(([k,o])=>`<div class="own"><div><span>${esc(k)}</span><b>${fmt(o.a)} ac</b></div><div class="bar" style="width:${o.a/max*100}%"></div><small class="hint">${o.n} parcel${o.n>1?'s':''}</small></div>`).join('')||'<p class="hint">None yet.</p>';
+  const vis=rows.filter(r=>!q||[r.p.props.owner,r.p.props.name,r.p.props.notes].join(' ').toLowerCase().includes(q)).sort((a,b)=>(a.p.props.owner||'~').localeCompare(b.p.props.owner||'~')||b.a-a.a);
+  $('list').innerHTML=vis.map(r=>`<div class="item${r.p===sel?' on':''}" data-id="${r.p.id}"><span class="dot" style="background:${(ST[r.p.props.status]||ST.unk)[1]}"></span><div>${esc(r.p.props.owner||'Unassigned')}<small>${r.p.props.changed?'<span class="flag">Owner changed</span> · ':''}${esc(r.p.props.name||(ST[r.p.props.status]||ST.unk)[0])}${r.p.props.status==='sale'&&+r.p.props.price?' · $'+Math.round(r.p.props.price/r.a).toLocaleString()+'/ac':''}</small></div><b>${fmt(r.a)} ac</b></div>`).join('')||'<p class="hint">No parcels.</p>';
+}
+$('list').onclick=e=>{const id=e.target.closest('.item')?.dataset.id;const p=parcels.find(p=>p.id===id);p&&pick(p,true)};
+$('q').oninput=render;
+$('q').onkeydown=async e=>{if(e.key!=='Enter')return;const v=$('q').value.trim(),m=v.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m)return map.setView([+m[1],+m[2]],16);
+  if(parcels.some(p=>[p.props.owner,p.props.name,p.props.notes].join(' ').toLowerCase().includes(v.toLowerCase())))return;
+  try{const r=await(await fetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&countryCode=USA&SingleLine='+encodeURIComponent(v))).json();
+    const c=r.candidates?.[0];if(!c){$('hint').textContent='No address found for that search.';return}
+    map.setView([c.location.y,c.location.x],17);identify(L.latLng(c.location.y,c.location.x))}catch{$('hint').textContent='Address search is unavailable right now.'}};
+
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(fc(),null,1)],{type:'application/geo+json'}));a.download='land-parcels.geojson';a.click()};
+$('impB').onclick=()=>$('imp').click();
+$('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{const j=JSON.parse(await f.text());const n=parcels.length,w0=wps.length;(j.features||[j]).forEach(fromFeature);save();render();
+    const g=L.featureGroup(parcels.slice(n).map(p=>p.layer));if(g.getLayers().length)map.fitBounds(g.getBounds());
+    renderWp();$('hint').textContent=`Imported ${parcels.length-n} parcels and ${wps.length-w0} waypoints.`;}
+  catch(err){$('hint').textContent='That file is not valid GeoJSON: '+err.message}
+  e.target.value=''};
+// --- Measure: tap map points or waypoints; shows each leg and the running total ---
+let meas=null;
+const dist=m=>m<1609.344?Math.round(m*1.0936133).toLocaleString()+' yd':(m/1609.344).toFixed(2)+' mi';
+function addPt(ll,w){
+  const P=meas.pts,prev=P.at(-1);P.push(ll);meas.line.setLatLngs(P);
+  meas.total+=prev?map.distance(prev,ll):0;
+  L.circleMarker(ll,{radius:5,color:'#fff',weight:2,fillColor:'#f26a1b',fillOpacity:1,interactive:false}).addTo(meas.g)
+    .bindTooltip(prev?`${dist(map.distance(prev,ll))}${P.length>2?' · total '+dist(meas.total):''}`:(w?esc(w.name||WT[w.type][0]):'Start'),{permanent:true,direction:'right',offset:[8,0],className:'lbl'});
+  $('msMsg').textContent=P.length<2?'Tap the next point or waypoint.':`Total ${dist(meas.total)} over ${P.length-1} leg${P.length>2?'s':''}. Tap Measure to finish.`;
+}
+function msToggle(){
+  if(meas){map.removeLayer(meas.g);meas=null}
+  else{wpMode&&wpToggle(false);map.closePopup();const g=L.layerGroup().addTo(map);
+    meas={g,pts:[],total:0,line:L.polyline([],{color:'#f26a1b',weight:3,dashArray:'6 6',interactive:false}).addTo(g)}}
+  $('msB').classList.toggle('on',!!meas);map.getContainer().style.cursor=meas?'crosshair':'';
+  $('msMsg').hidden=!meas;$('msMsg').textContent='Tap a waypoint or any spot on the map to start measuring.';
+}
+$('msB').onclick=msToggle;
+
+// --- Shared map (Supabase): every parcel and waypoint is one row; changes stream live to everyone signed in ---
+// ponytail: last write wins per item; two people editing the same parcel at once keep whoever saved last.
+if(CLOUD.url&&CLOUD.key&&window.supabase){
+  const sb=supabase.createClient(CLOUD.url,CLOUD.key);
+  let synced=new Map(),me='',live=null;const mine=new Set();
+  const msg=t=>$('cMsg').textContent=t;
+  const json=f=>JSON.stringify(f);
+  const local=()=>new Map(fc().features.map(f=>[f.properties.id,f]));
+  const drop=id=>{const p=parcels.find(p=>p.id===id);if(p){map.removeLayer(p.layer);parcels=parcels.filter(x=>x!==p);if(sel===p)close()}
+    const w=wps.find(w=>w.id===id);if(w){map.removeLayer(w.m);wps=wps.filter(x=>x!==w)}};
+  const apply=f=>{const id=f.properties.id;if(sel?.id===id)close();drop(id);fromFeature(f);const l=local().get(id);l&&synced.set(id,json(l))};
+  cloudSync=async()=>{if(!me)return;
+    const now=local(),up=[],del=[...synced.keys()].filter(id=>!now.has(id));
+    for(const[id,f]of now){const j=json(f);if(synced.get(id)!==j){const rev=crypto.randomUUID();mine.add(rev);up.push({id,data:f,rev})}synced.set(id,j)}
+    del.forEach(id=>synced.delete(id));
+    const e1=up.length?(await sb.from('features').upsert(up)).error:null,e2=del.length?(await sb.from('features').delete().in('id',del)).error:null;
+    msg((e1||e2)?'Could not save to the shared map: '+(e1||e2).message:`Signed in as ${me}. Changes are shared live.`)};
+  async function start(email){
+    me=email;msg('Loading the shared map…');
+    const{data,error}=await sb.from('features').select('id,data');
+    if(error){msg('Could not load the shared map: '+error.message);return}
+    if(!data.length&&!(await sb.from('members').select('email').limit(1)).data?.length){msg(`Signed in as ${me}, but this email is not on the member list yet. Ask the map owner to add it.`);me='';return}
+    synced=new Map();data.forEach(r=>apply(r.data));
+    await cloudSync();saveLocal();render();renderWp();   // uploads anything this device had that the shared map doesn't
+    live=sb.channel('features').on('postgres_changes',{event:'*',schema:'public',table:'features'},pl=>{
+      if(pl.eventType==='DELETE'){drop(pl.old.id);synced.delete(pl.old.id)}
+      else if(!mine.delete(pl.new.rev))apply(pl.new.data);
+      saveLocal();render();renderWp()}).subscribe();
+  }
+  const show=s=>{$('cIn').hidden=!!s;$('cOut').hidden=!s;$('cCode').hidden=true;if(!s)msg('Sign in to see and edit the shared map.')};
+  sb.auth.getSession().then(({data})=>{show(data.session);data.session&&start(data.session.user.email)});
+  $('cIn').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithOtp({email:$('cEmail').value.trim(),options:{shouldCreateUser:true}});
+    if(error)return msg('Could not send the code: '+error.message);$('cIn').hidden=true;$('cCode').hidden=false;msg('Check your email for a 6-digit code.');$('cTok').focus()};
+  $('cCode').onsubmit=async e=>{e.preventDefault();const{data,error}=await sb.auth.verifyOtp({email:$('cEmail').value.trim(),token:$('cTok').value.trim(),type:'email'});
+    if(error)return msg('That code did not work: '+error.message);show(data.session);start(data.session.user.email)};
+  $('cOut').onclick=async()=>{await sb.auth.signOut();live&&sb.removeChannel(live);me='';synced=new Map();show(null)};
+}
+
+$('wpB').onclick=()=>wpToggle(!wpMode);
+$('wpList').onclick=e=>{const w=wps.find(w=>w.id===e.target.closest('[data-wp]')?.dataset.wp);if(w){map.setView(w.m.getLatLng(),Math.max(map.getZoom(),16));w.open()}};
+render();renderWp();
+}
+</script>
+</body>
+</html>
