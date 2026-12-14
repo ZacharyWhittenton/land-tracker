@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Land tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Land">
 <meta name="theme-color" content="#f26a1b">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -60,15 +62,41 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 .msmsg{position:absolute;z-index:500;top:12px;left:50%;transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:6px;background:#14161a;color:#fff;font-weight:600;max-width:calc(100% - 120px);text-align:center}
 .layers button.on{background:var(--acc);color:#fff}
 .hint{color:var(--mut);font-size:13px}
-@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:55vh minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}}
+#mapWrap{position:relative;height:100%}
+#grab{display:none}
+button,.leaflet-control a{touch-action:manipulation}
+/* Phone: full-screen map, panel slides up from the bottom like a sheet. */
+@media(max-width:760px){
+  :root{--peek:calc(118px + env(safe-area-inset-bottom))}
+  html,body{height:100dvh;overflow:hidden}
+  body{display:block}
+  #mapWrap{height:100dvh}
+  aside{position:fixed;z-index:1000;left:0;right:0;bottom:0;height:var(--peek);background:var(--bg);border:0;border-radius:16px 16px 0 0;box-shadow:0 -4px 18px #0004;transition:height .25s ease;padding-bottom:env(safe-area-inset-bottom)}
+  aside.open{height:68dvh}
+  #grab{display:block;width:100%;min-height:28px;border:0;border-radius:16px 16px 0 0;background:none;padding:10px 0 0}
+  #grab span{display:block;width:44px;height:5px;border-radius:3px;background:var(--mut);margin:auto}
+  header{padding:4px 16px 10px;cursor:pointer}
+  h1{font-size:19px;margin-bottom:4px}
+  .stats b{font-size:19px}
+  aside:not(.open) .leg{display:none}
+  .layers{bottom:calc(var(--peek) + 30px);left:8px;right:8px;overflow-x:auto;scrollbar-width:none}
+  .layers button{min-height:44px;flex:none}
+  .leaflet-bottom{bottom:var(--peek)}
+  .leaflet-top{top:env(safe-area-inset-top)}
+  .leaflet-control-zoom{display:none}
+  .msmsg{top:calc(env(safe-area-inset-top) + 10px);max-width:calc(100% - 80px)}
+  .leaflet-popup-content{max-width:68vw}
+}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
 </style>
 </head>
 <body>
-<div style="position:relative;height:100%"><div id="map"></div>
+<div id="mapWrap"><div id="map"></div>
   <p id="msMsg" class="msmsg" hidden></p>
   <div class="layers"><button data-b="sat" class="on">Satellite</button><button data-b="topo">Topo</button><button id="wpB">Drop waypoint</button><button id="msB">Measure</button><button id="loc">My location</button></div>
 </div>
-<aside>
+<aside id="sheet">
+  <button id="grab" type="button" aria-label="Show or hide the panel" aria-expanded="false"><span></span></button>
   <header>
     <h1>Land tracker</h1>
     <div class="stats"><div><b id="sP">0</b><span>parcels</span></div><div><b id="sO">0</b><span>owners</span></div><div><b id="sA">0</b><span>total acres</span></div></div>
@@ -290,6 +318,7 @@ function pick(p,zoom){
   $('fAc').textContent=fmt(area(p))+' acres';showSale();
   $('fChg').hidden=!p.props.changed;$('fChg').querySelector('span').textContent=p.props.changed||'';
   $('form').style.display='block';$('hint').style.display='none';
+  sheet(true);$('sheet').querySelector('.body').scrollTop=0;
   if(zoom)map.fitBounds(p.layer.getBounds(),{maxZoom:17,padding:[40,40]});
   render();
 }
@@ -411,8 +440,13 @@ if(CLOUD.url&&CLOUD.key&&window.supabase){
   $('cOut').onclick=async()=>{await sb.auth.signOut();live&&sb.removeChannel(live);me='';synced=new Map();show(null)};
 }
 
+// Phone sheet: tap the handle or header to open/close; opens on its own when a parcel is picked.
+const sheet=(open)=>{$('sheet').classList.toggle('open',open);$('grab').setAttribute('aria-expanded',open)};
+$('grab').onclick=()=>sheet(!$('sheet').classList.contains('open'));
+document.querySelector('#sheet header').addEventListener('click',e=>{if(!e.target.closest('button'))sheet(!$('sheet').classList.contains('open'))});
+
 $('wpB').onclick=()=>wpToggle(!wpMode);
-$('wpList').onclick=e=>{const w=wps.find(w=>w.id===e.target.closest('[data-wp]')?.dataset.wp);if(w){map.setView(w.m.getLatLng(),Math.max(map.getZoom(),16));w.open()}};
+$('wpList').onclick=e=>{const w=wps.find(w=>w.id===e.target.closest('[data-wp]')?.dataset.wp);if(w){sheet(false);map.setView(w.m.getLatLng(),Math.max(map.getZoom(),16));w.open()}};
 render();renderWp();
 }
 </script>
