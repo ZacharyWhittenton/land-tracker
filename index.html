@@ -266,7 +266,7 @@ function addWp(ll,props={}){
   const w={id:props.id||crypto.randomUUID(),type,label:props.label??WT[type][0],auto:props.auto??true,name:props.name||'',notes:props.notes||''};
   w.m=L.marker(ll,{icon:wIcon(w.type),draggable:true}).addTo(map);
   w.m.on('dragend',()=>{save();renderWp()});
-  w.open=()=>L.popup({minWidth:250,offset:[0,-34]}).setLatLng(w.m.getLatLng()).setContent(wpForm(w)).openOn(map);
+  w.open=()=>{const p=L.popup({minWidth:250,offset:[0,-34]}).setLatLng(w.m.getLatLng()).setContent(wpForm(w)).openOn(map);if(!w.label)p.getElement()?.querySelector('[name=label]')?.focus()};
   w.m.on('click',()=>meas?addPt(w.m.getLatLng(),w):w.open());
   wps.push(w);return w;
 }
@@ -366,7 +366,7 @@ async function identify(ll){
   }catch(e){pop.setContent('Lookup failed: '+esc(e instanceof TypeError?'could not reach the Texas parcel service (offline?)':e.message))}
 }
 map.on('popupclose',()=>hit.clearLayers());
-map.on('click',e=>{if(meas){addPt(e.latlng);return}if(wpMode){wpToggle(false);addWp(e.latlng).open();save();renderWp();return}if(sel){close();return}if(map.pm.globalDrawModeEnabled())return;if(map.getZoom()<PZ){lineStatus();return}identify(e.latlng)});
+map.on('click',e=>{if(meas){addPt(e.latlng);return}if(wpMode){wpToggle(false);addWp(e.latlng,{type:'other',label:''}).open();save();renderWp();return}if(sel){close();return}if(map.pm.globalDrawModeEnabled())return;if(map.getZoom()<PZ){lineStatus();return}identify(e.latlng)});
 
 $('fStatus').innerHTML=Object.entries(ST).map(([k,[n]])=>`<option value="${k}">${n}</option>`).join('');
 // Status filter: tap a status to hide or show those parcels.
