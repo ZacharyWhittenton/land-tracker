@@ -159,6 +159,10 @@ button,.leaflet-control a{touch-action:manipulation}
       <div class="row" style="margin-top:12px"><button type="submit" class="go">Save</button><button type="button" id="fDel">Delete</button><button type="button" id="fX">Close</button></div>
     </form>
     <p class="hint" id="hint">Draw a parcel with the polygon or rectangle tool on the map's left edge. Click a parcel to edit it.</p>
+    <h2>Find land</h2>
+    <form id="fl" class="row"><input id="flq" placeholder="Owner name or address" autocomplete="off" aria-label="Owner name or address"><button class="go" style="flex:none">Search</button></form>
+    <p class="hint" id="flMsg">Searches Williamson County appraisal records by owner or street, e.g. "Kasper" or "CR 329".</p>
+    <div id="flList"></div>
     <input id="q" placeholder="Search your parcels, or an address + Enter">
     <h2>By owner</h2><div id="byOwner"></div>
     <h2>Parcels</h2><div id="list"></div>
@@ -515,6 +519,27 @@ if(CLOUD.url&&CLOUD.key&&window.supabase){
 const sheet=(open)=>{$('sheet').classList.toggle('open',open);$('grab').setAttribute('aria-expanded',open)};
 $('grab').onclick=()=>sheet(!$('sheet').classList.contains('open'));
 document.querySelector('#sheet header').addEventListener('click',e=>{if(!e.target.closest('button'))sheet(!$('sheet').classList.contains('open'))});
+
+// --- Find land: search Williamson County appraisal records (WCAD) by owner name or street ---
+// ponytail: Williamson County only; other counties need their own appraisal service added here.
+const WCAD='https://gis.wilco.org/arcgis/rest/services/public/county_wcad_parcels/MapServer/0/query';
+let found=[];
+$('fl').onsubmit=async e=>{e.preventDefault();
+  const t=$('flq').value.trim().toUpperCase().replace(/[^A-Z0-9 &,.\-]/g,'').replace(/\s+/g,' ');
+  if(t.length<3){$('flMsg').textContent='Type at least 3 letters of a name or street.';return}
+  $('flMsg').textContent='Searching…';$('flList').innerHTML='';
+  const where=`UPPER(OWNERNME1) LIKE '%${t}%' OR UPPER(SITEADDRESS) LIKE '%${t}%'`;
+  try{const r=await(await fetch(WCAD+'?'+new URLSearchParams({where,outFields:'OWNERNME1,SITEADDRESS,Acres,PropertyID',returnGeometry:'true',outSR:'4326',resultRecordCount:'100',f:'json'}))).json();
+    if(r.error)throw new Error(r.error.message);
+    found=r.features.map(f=>({a:f.attributes,g:toGeo(f.geometry.rings)})).sort((x,y)=>(+y.a.Acres||0)-(+x.a.Acres||0));
+    $('flMsg').textContent=found.length?`${found.length}${r.exceededTransferLimit?'+ (first 100)':''} parcel${found.length>1?'s':''}, largest first. Tap one to see it.`:'No parcels found. Try part of a last name or a road like "CR 329".';
+    $('flList').innerHTML=found.map((f,i)=>`<div class="item" data-f="${i}"><span class="wpdot" style="background:var(--field);color:var(--acc)">${glyph('plot')}</span><div>${esc(val(f.a.OWNERNME1)||'Owner not listed')}<small>${esc(val(f.a.SITEADDRESS))}</small></div><b>${fmt(+f.a.Acres||acres(f.g))} ac</b></div>`).join('');
+  }catch(err){$('flMsg').textContent='Search failed: '+(err instanceof TypeError?'could not reach the county records.':err.message)}
+};
+$('flList').onclick=e=>{const f=found[e.target.closest('[data-f]')?.dataset.f];if(!f)return;
+  hit.clearLayers();const l=L.geoJSON(f.g).getLayers()[0];sheet(false);map.fitBounds(l.getBounds(),{maxZoom:17,padding:[60,60]});
+  hit.addData({type:'Feature',properties:{},geometry:f.g});
+  map.once('moveend',()=>identify(l.getBounds().getCenter()))};  // ponytail: center of the box around the parcel; an L-shaped parcel may miss and show its neighbor
 
 $('wpB').onclick=()=>wpToggle(!wpMode);
 $('wpList').onclick=e=>{const w=wps.find(w=>w.id===e.target.closest('[data-wp]')?.dataset.wp);if(w){sheet(false);map.setView(w.m.getLatLng(),Math.max(map.getZoom(),16));w.open()}};
