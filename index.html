@@ -310,8 +310,9 @@ const paint=p=>{p.layer.setStyle(style(p));p.layer.setTooltipContent(`<i class="
 function add(layer,props){
   const p={id:props.id||crypto.randomUUID(),props:{owner:'',name:'',status:'unk',phone:'',notes:'',...props},layer};
   delete p.props.id;
-  layer.bindTooltip('',{permanent:true,direction:'center',className:'dotlbl'});
+  // Tapping the dot opens the parcel (the handler must be set before the tooltip opens).
   layer.on('tooltipopen',e=>{const el=e.tooltip.getElement();if(el)el.onclick=ev=>{L.DomEvent.stop(ev);pick(p)}});
+  layer.bindTooltip('',{permanent:true,direction:'center',className:'dotlbl'});
   layer.on('click',e=>{L.DomEvent.stop(e);pick(p)});
   layer.on('pm:edit pm:dragend',()=>{paint(p);save();render()});
   parcels.push(p);paint(p);return p;
