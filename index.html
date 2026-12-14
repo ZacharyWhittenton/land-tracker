@@ -80,7 +80,7 @@ button,.leaflet-control a{touch-action:manipulation}
   .stats b{font-size:19px}
   aside:not(.open) .leg{display:none}
   .layers{bottom:calc(var(--peek) + 30px);left:8px;right:8px;overflow-x:auto;scrollbar-width:none}
-  .layers button{min-height:44px;flex:none}
+  .layers button{min-height:44px;flex:none;padding:0 10px;font-size:14px}
   .leaflet-bottom{bottom:var(--peek)}
   .leaflet-top{top:env(safe-area-inset-top)}
   .leaflet-control-zoom{display:none}
@@ -93,7 +93,7 @@ button,.leaflet-control a{touch-action:manipulation}
 <body>
 <div id="mapWrap"><div id="map"></div>
   <p id="msMsg" class="msmsg" hidden></p>
-  <div class="layers"><button data-b="sat" class="on">Satellite</button><button data-b="topo">Topo</button><button id="wpB">Drop waypoint</button><button id="msB">Measure</button><button id="loc">My location</button></div>
+  <div class="layers"><button data-b="sat" class="on">Satellite</button><button data-b="topo">Topo</button><button id="wpB">Waypoint</button><button id="msB">Measure</button><button id="loc">Locate me</button></div>
 </div>
 <aside id="sheet">
   <button id="grab" type="button" aria-label="Show or hide the panel" aria-expanded="false"><span></span></button>
@@ -230,7 +230,7 @@ function wpForm(w){
   return el;
 }
 function renderWp(){
-  $('wpList').innerHTML=wps.map(w=>{const[n,c,g]=WT[w.type];return`<div class="item" data-wp="${w.id}"><span class="dot" style="background:${c}"></span><div>${esc(w.name||n)}<small>${n}${w.notes?' · '+esc(w.notes.slice(0,40)):''}</small></div><span></span></div>`}).join('')||'<p class="hint">None yet. Tap "Drop waypoint" on the map, then tap where it goes.</p>'}
+  $('wpList').innerHTML=wps.map(w=>{const[n,c,g]=WT[w.type];return`<div class="item" data-wp="${w.id}"><span class="dot" style="background:${c}"></span><div>${esc(w.name||n)}<small>${n}${w.notes?' · '+esc(w.notes.slice(0,40)):''}</small></div><span></span></div>`}).join('')||'<p class="hint">None yet. Tap "Waypoint" on the map, then tap where it goes.</p>'}
 const wpToggle=on=>{on&&meas&&msToggle();wpMode=on;$('wpB').classList.toggle('on',on);map.getContainer().style.cursor=on?'crosshair':''};
 
 const area=p=>acres(p.layer.toGeoJSON().geometry);
