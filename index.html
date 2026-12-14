@@ -524,6 +524,10 @@ document.querySelector('#sheet header').addEventListener('click',e=>{if(!e.targe
 // ponytail: Williamson County only; other counties need their own appraisal service added here.
 const WCAD='https://gis.wilco.org/arcgis/rest/services/public/county_wcad_parcels/MapServer/0/query';
 let found=[];
+// A point inside a parcel (its box's center can fall outside a long or L-shaped parcel): try a grid, keep the inside point nearest the center.
+const inRing=([px,py],r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if((yi>py)!==(yj>py)&&px<(xj-xi)*(py-yi)/(yj-yi)+xi)c=!c}return c};
+const innerPt=g=>{const r=g.coordinates[0][0],xs=r.map(p=>p[0]),ys=r.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  let best=r[0],bd=Infinity;for(let i=1;i<20;i++)for(let j=1;j<20;j++){const p=[x0+(x1-x0)*i/20,y0+(y1-y0)*j/20],d=(p[0]-cx)**2+(p[1]-cy)**2;if(d<bd&&inRing(p,r)){bd=d;best=p}}return best};
 $('fl').onsubmit=async e=>{e.preventDefault();
   const t=$('flq').value.trim().toUpperCase().replace(/[^A-Z0-9 &,.\-]/g,'').replace(/\s+/g,' ');
   if(t.length<3){$('flMsg').textContent='Type at least 3 letters of a name or street.';return}
@@ -539,7 +543,7 @@ $('fl').onsubmit=async e=>{e.preventDefault();
 $('flList').onclick=e=>{const f=found[e.target.closest('[data-f]')?.dataset.f];if(!f)return;
   hit.clearLayers();const l=L.geoJSON(f.g).getLayers()[0];sheet(false);map.fitBounds(l.getBounds(),{maxZoom:17,padding:[60,60]});
   hit.addData({type:'Feature',properties:{},geometry:f.g});
-  map.once('moveend',()=>identify(l.getBounds().getCenter()))};  // ponytail: center of the box around the parcel; an L-shaped parcel may miss and show its neighbor
+  const [x,y]=innerPt(f.g);identify(L.latLng(y,x))};
 
 $('wpB').onclick=()=>wpToggle(!wpMode);
 $('wpList').onclick=e=>{const w=wps.find(w=>w.id===e.target.closest('[data-wp]')?.dataset.wp);if(w){sheet(false);map.setView(w.m.getLatLng(),Math.max(map.getZoom(),16));w.open()}};
