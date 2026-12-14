@@ -3,8 +3,8 @@
  "short_name": "Land",
  "start_url": ".",
  "display": "standalone",
- "background_color": "#ffffff",
- "theme_color": "#f26a1b",
+ "background_color": "#0d1611",
+ "theme_color": "#0d1611",
  "icons": [
   {
    "src": "icon.png",
