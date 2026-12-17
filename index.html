@@ -337,26 +337,50 @@ const PZ=14; // zoom where owner parcels appear
 const parcelLines=new ArcExport(TXP,{pane:'parcels',minZoom:PZ,maxZoom:21,attribution:'Parcels © TxGIO / county appraisal districts',
   dyn:[{id:0,source:{type:'mapLayer',mapLayerId:0},drawingInfo:{renderer:{type:'simple',symbol:{type:'esriSFS',style:'esriSFSSolid',color:[0,0,0,0],outline:{type:'esriSLS',style:'esriSLSSolid',color:[255,230,90,255],width:1.5}}}}}]}).addTo(map);
 $('lines').onchange=()=>$('lines').checked?parcelLines.addTo(map):map.removeLayer(parcelLines);
-const lineStatus=()=>$('rgMsg').textContent=map.getZoom()<PZ?`Zoom in ${PZ-map.getZoom()} more level${PZ-map.getZoom()>1?'s':''} to see land owners.`:'Click a parcel to see its owner and acres.';
+let down=false; // state server not answering
+const lineStatus=()=>$('rgMsg').textContent=(down?'Texas parcel server is down: showing Williamson County data only. ':'')+(map.getZoom()<PZ?`Zoom in ${PZ-map.getZoom()} more level${PZ-map.getZoom()>1?'s':''} to see land owners.`:'Click a parcel to see its owner and acres.');
 map.on('zoomend',lineStatus);lineStatus();
-parcelLines.on('tileerror',()=>$('rgMsg').textContent='Texas parcel map is not answering right now. Try again shortly.');
+
+// --- County backup: the state server stays first; if it errors or hangs, Williamson County's own service stands in. ---
+const WCP='https://gis.wilco.org/arcgis/rest/services/public/county_wcad_parcels/MapServer';
+// ArcGIS can report errors inside a 200 reply; a hung server is cut off by the timeout.
+const ask=async(url,ms=6000)=>{const r=await fetch(url,{signal:AbortSignal.timeout(ms)});if(!r.ok)throw new Error('the parcel service answered '+r.status);
+  const d=await r.json();if(d.error)throw new Error(d.error.message);return d};
+function setDown(v){
+  if(v===down)return;down=v;
+  map.attributionControl.removeAttribution(parcelLines.options.attribution);
+  parcelLines.options.attribution=v?'Parcels © Williamson Central Appraisal District (county backup)':'Parcels © TxGIO / county appraisal districts';
+  if(map.hasLayer(parcelLines))map.attributionControl.addAttribution(parcelLines.options.attribution);
+  parcelLines.setUrl(v?WCP:TXP);lineStatus();
+}
+const probe=()=>ask(TXP+'?f=json').then(()=>setDown(false),()=>setDown(true));
+probe();setInterval(probe,300000);
+parcelLines.on('tileerror',()=>down?$('rgMsg').textContent='Parcel maps are not answering right now. Try again shortly.':probe());
 
 // ArcGIS rings (outer rings clockwise, holes counter-clockwise) to a GeoJSON MultiPolygon.
 const toGeo=rings=>{const out=[];for(const r of rings){let s=0;for(let i=0;i<r.length-1;i++)s+=(r[i+1][0]-r[i][0])*(r[i+1][1]+r[i][1]);s>0||!out.length?out.push([r]):out.at(-1).push(r)}return{type:'MultiPolygon',coordinates:out}};
 window.toGeo=toGeo;
 const hit=L.geoJSON(null,{style:{color:'#c8f560',weight:4,fillColor:'#c8f560',fillOpacity:.15}}).addTo(map);
 const val=v=>v==null||v==='Null'||v===''?'':String(v);
+const query=(ll,geom)=>{const d=.001;return new URLSearchParams({f:'json',geometry:`${ll.lng},${ll.lat}`,geometryType:'esriGeometryPoint',sr:'4326',layers:'all:0',tolerance:'0',
+    mapExtent:[ll.lng-d,ll.lat-d,ll.lng+d,ll.lat+d].join(','),imageDisplay:'400,400,96',returnGeometry:String(geom)})};
+const lookupState=async(ll,geom)=>(await ask(TXP+'/identify?'+query(ll,geom))).results?.[0];
+// County record, renamed to the state's field names so the popup and tracking work the same.
+async function lookupCounty(ll,geom){
+  const x=(await ask(WCP+'/identify?'+query(ll,geom),15000)).results?.[0];if(!x)return;
+  const c=x.attributes;
+  return{county:true,geometry:x.geometry,attributes:{OWNER_NAME:c.OWNERNME1,SITUS_ADDR:c.SITEADDRESS,LEGAL_AREA:c.Acres,LEGAL_DESC:c.LegalDesc,MKT_VALUE:c.TotalPropMktValue,PROP_ID:c.PropertyID,TAX_YEAR:c.Tax_Year,COUNTY:'Williamson',
+    MAIL_ADDR:[c.PSTLADDRESS,c.PSTLCITY,c.PSTLSTATE,c.PSTLZIP5].map(val).filter(Boolean).join(', ')}};
+}
 async function lookup(ll,geom=true){
-  const d=.001,q=new URLSearchParams({f:'json',geometry:`${ll.lng},${ll.lat}`,geometryType:'esriGeometryPoint',sr:'4326',layers:'all:0',tolerance:'0',
-    mapExtent:[ll.lng-d,ll.lat-d,ll.lng+d,ll.lat+d].join(','),imageDisplay:'400,400,96',returnGeometry:String(geom)});
-  const r=await fetch(TXP+'/identify?'+q);if(!r.ok)throw new Error('the parcel service answered '+r.status);
-  return (await r.json()).results?.[0];
+  if(!down)try{return await lookupState(ll,geom)}catch{setDown(true)}
+  return lookupCounty(ll,geom);
 }
 async function identify(ll){
   const pop=L.popup().setLatLng(ll).setContent('Looking up parcel…').openOn(map);
   try{
     const x=await lookup(ll);hit.clearLayers();
-    if(!x){pop.setContent('No parcel found here. Parcels are available in Texas only.');return}
+    if(!x){pop.setContent(down?'The Texas parcel server is down. The backup only covers Williamson County, and it has no parcel here.':'No parcel found here. Parcels are available in Texas only.');return}
     const a=x.attributes,g=toGeo(x.geometry.rings),f={type:'Feature',properties:{},geometry:g};hit.addData(f);
     const mapped=acres(g),legal=+val(a.LEGAL_AREA)||0,ac=legal||mapped,mv=+val(a.MKT_VALUE);
     const el=document.createElement('div');
@@ -365,15 +389,15 @@ async function identify(ll){
       ${esc(val(a.SITUS_ADDR))}<br>
       ${val(a.MAIL_ADDR)?`<small>Mail: ${esc(val(a.MAIL_ADDR))}</small><br>`:''}
       ${val(a.LEGAL_DESC)?`<small>${esc(val(a.LEGAL_DESC))}</small><br>`:''}
-      <small>${mv?'Market value $'+mv.toLocaleString()+' · ':''}Property ID ${esc(val(a.PROP_ID))}<br>${esc(val(a.COUNTY))} County · tax year ${esc(val(a.TAX_YEAR))}</small><br>`;
+      <small>${mv?'Market value $'+mv.toLocaleString()+' · ':''}Property ID ${esc(val(a.PROP_ID))}<br>${esc(val(a.COUNTY))} County · tax year ${esc(val(a.TAX_YEAR))}</small><br>${x.county?'<small><b>County data</b> from Williamson CAD (Texas server is down)</small><br>':''}`;
     const t=document.createElement('button');t.className='go';t.textContent='Track this parcel';t.style.marginTop='8px';
     t.onclick=()=>{const l=L.geoJSON(f).getLayers()[0].addTo(map);
-      const p=add(l,{recOwner:val(a.OWNER_NAME),propId:val(a.PROP_ID),owner:val(a.OWNER_NAME),name:val(a.SITUS_ADDR)||val(a.LEGAL_DESC),notes:[val(a.MAIL_ADDR)&&'Mail: '+val(a.MAIL_ADDR),val(a.PROP_ID)&&'Property ID '+val(a.PROP_ID),legal&&'Appraisal acres: '+legal].filter(Boolean).join('\n')});
+      const p=add(l,{recOwner:x.county?'':val(a.OWNER_NAME),propId:val(a.PROP_ID),owner:val(a.OWNER_NAME),name:val(a.SITUS_ADDR)||val(a.LEGAL_DESC),notes:[val(a.MAIL_ADDR)&&'Mail: '+val(a.MAIL_ADDR),val(a.PROP_ID)&&'Property ID '+val(a.PROP_ID),legal&&'Appraisal acres: '+legal].filter(Boolean).join('\n')});
       hit.clearLayers();map.closePopup();save();pick(p)};
     const cty=val(a.COUNTY).toLowerCase().replace(/\s+/g,'-');
     if(cty)el.insertAdjacentHTML('beforeend',`<small><a href="https://www.landwatch.com/texas-land-for-sale/${encodeURIComponent(cty)}-county" target="_blank" rel="noopener">Land for sale in ${esc(val(a.COUNTY))} County</a></small><br>`);
     el.append(t);pop.setContent(el);
-  }catch(e){pop.setContent('Lookup failed: '+esc(e instanceof TypeError?'could not reach the Texas parcel service (offline?)':e.message))}
+  }catch(e){pop.setContent('Lookup failed: '+esc(e instanceof TypeError?'could not reach the parcel service (offline?)':e.name==='TimeoutError'?'the parcel service did not answer':e.message))}
 }
 map.on('popupclose',()=>hit.clearLayers());
 map.on('click',e=>{if(meas){addPt(e.latlng);return}if(wpMode){wpToggle(false);addWp(e.latlng,{type:'other',label:''}).open();save();renderWp();return}if(sel){close();return}if(map.pm.globalDrawModeEnabled())return;if(map.getZoom()<PZ){lineStatus();return}identify(e.latlng)});
@@ -412,9 +436,11 @@ $('fAccept').onclick=()=>{const m=sel.props.newOwner;if(m){sel.props.owner=m;$('
 // ponytail: looks up the point Leaflet calls the polygon's center; an odd-shaped parcel whose center falls outside it is skipped.
 $('chk').onclick=async()=>{
   const b=$('chk');b.disabled=true;let n=0,chg=0,miss=0;
+  await probe();
+  if(down){b.disabled=false;$('chkMsg').textContent='Texas parcel server is down, so owner changes were not checked. Try again later.';return}
   for(const p of parcels){
     b.textContent=`Checking ${++n} of ${parcels.length}…`;
-    try{const x=await lookup(p.layer.getCenter(),false);const now=val(x?.attributes.OWNER_NAME);
+    try{const x=await lookupState(p.layer.getCenter(),false);const now=val(x?.attributes.OWNER_NAME);
       if(!now){miss++;continue}
       if(!p.props.recOwner){p.props.recOwner=now;continue}   // first check: remember what the records say
       if(now.toLowerCase()!==p.props.recOwner.toLowerCase()){chg++;p.props.newOwner=now;
